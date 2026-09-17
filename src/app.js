@@ -29,6 +29,9 @@ app.use(passport.initialize());
 app.use(passport.session());
 
 app.use('/api/auth', authRoutes);
+app.use('/api/auth/signup', providerSignupRoutes);
+app.use('/auth/signup', providerSignupRoutes);
+app.use('/auth', authRoutes);
 
 app.get('/', (req, res) => res.send('Backend running 🚀'));
 

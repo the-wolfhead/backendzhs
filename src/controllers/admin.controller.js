@@ -476,16 +476,32 @@ export const createDoctor = async (req, res) => {
       });
     }
 
-    const doctor = await prisma.doctor.create({
-      data: {
-        name,
-        specialty: Array.isArray(specialty) ? specialty : (specialty ? [specialty] : []),
-        rating: rating ?? 0,
-        bio,
-        fee: fee ?? 3000,
-        availableHours,
-      },
-    });
+    let doctor;
+    try {
+      doctor = await prisma.doctor.create({
+        data: {
+          name,
+          specialty: Array.isArray(specialty) ? specialty : (specialty ? [specialty] : []),
+          rating: rating ?? 0,
+          bio,
+          fee: fee ?? 3000,
+          availableHours,
+          // Admin-created doctors are treated as verified
+          verificationStatus: 'VERIFIED',
+        },
+      });
+    } catch (e) {
+      doctor = await prisma.doctor.create({
+        data: {
+          name,
+          specialty: Array.isArray(specialty) ? specialty : (specialty ? [specialty] : []),
+          rating: rating ?? 0,
+          bio,
+          fee: fee ?? 3000,
+          availableHours,
+        },
+      });
+    }
 
     res.status(201).json(doctor);
   } catch (err) {

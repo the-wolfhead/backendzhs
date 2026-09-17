@@ -13,7 +13,10 @@ router.get('/', async (req, res) => {
       : {};
 
     const [doctors, hospitals, labs, pharmacies] = await Promise.all([
-      prisma.doctor.findMany(filter),
+      prisma.doctor.findMany({ ...filter, where: { ...(filter.where || {}), verificationStatus: 'VERIFIED' } }).catch(async (e) => {
+        if (e.code === 'P2022') return prisma.doctor.findMany(filter);
+        throw e;
+      }),
       prisma.hospital.findMany(filter),
       prisma.lab.findMany(filter),
       prisma.pharmacy.findMany(filter),

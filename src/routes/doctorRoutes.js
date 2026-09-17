@@ -15,18 +15,34 @@ router.get(
   asyncHandler(async (req, res) => {
     const { q } = req.query
 
-    const doctors = await prisma.doctor.findMany({
-      where: q
-        ? {
-            OR: [
-              { name: { contains: q, mode: 'insensitive' } },
-              // ⚠️ specialty is String[] → use has/hasSome
-              { specialty: { has: q } },
-            ],
-          }
-        : undefined,
-      orderBy: { createdAt: 'desc' },
-    })
+    // Only verified doctors appear in patient-facing lists
+    const verifiedFilter = { verificationStatus: 'VERIFIED' }
+    const searchFilter = q
+      ? {
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { specialty: { has: q } },
+          ],
+        }
+      : {}
+
+    let doctors
+    try {
+      doctors = await prisma.doctor.findMany({
+        where: { ...verifiedFilter, ...searchFilter },
+        orderBy: { createdAt: 'desc' },
+      })
+    } catch (e) {
+      // Column missing: fall back without verification filter (legacy DB)
+      if (e.code === 'P2022' || /verificationStatus/i.test(e.message || '')) {
+        doctors = await prisma.doctor.findMany({
+          where: Object.keys(searchFilter).length ? searchFilter : undefined,
+          orderBy: { createdAt: 'desc' },
+        })
+      } else {
+        throw e
+      }
+    }
 
     res.json({
       success: true,
@@ -50,14 +66,22 @@ router.get(
       })
     }
 
-    const doctor = await prisma.doctor.findUnique({
-      where: { id },
-      include: {
-        appointments: true, // ✅ match your schema exactly
-      },
-    })
+    let doctor
+    try {
+      doctor = await prisma.doctor.findUnique({ where: { id } })
+    } catch (e) {
+      doctor = await prisma.doctor.findUnique({ where: { id } })
+    }
 
     if (!doctor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Doctor not found',
+      })
+    }
+
+    // Hide unverified doctors from public patient API
+    if (doctor.verificationStatus && doctor.verificationStatus !== 'VERIFIED') {
       return res.status(404).json({
         success: false,
         message: 'Doctor not found',

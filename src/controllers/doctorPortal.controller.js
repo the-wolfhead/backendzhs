@@ -3,6 +3,16 @@ import { assertFacilityTypeAllowed } from '../middleware/requireFacilityAccess.j
 // src/controllers/doctorPortal.controller.js
 import prisma from '../prismaClient.js';
 
+/** Block practice setup until credentials are approved */
+function assertDoctorVerified(doctor) {
+  const status = doctor?.verificationStatus || 'UNVERIFIED';
+  if (status === 'VERIFIED') return null;
+  return {
+    error: 'Your credentials are still under review. You cannot go online or set availability until an admin verifies your account.',
+    verificationStatus: status,
+  };
+}
+
 /* ================================
    👤 My profile
 ================================== */
@@ -14,21 +24,39 @@ export const updateMyProfile = async (req, res) => {
   try {
     const { bio, fee, specialty, availableHours, workDays, picture } = req.body;
 
-    const doctor = await prisma.doctor.update({
-      where: { id: req.doctor.id },
-      data: {
-        ...(bio !== undefined ? { bio } : {}),
-        ...(fee !== undefined ? { fee: Number(fee) } : {}),
-        ...(specialty !== undefined
-          ? { specialty: Array.isArray(specialty) ? specialty : [specialty] }
-          : {}),
-        ...(availableHours !== undefined ? { availableHours } : {}),
-        ...(workDays !== undefined
-          ? { workDays: Array.isArray(workDays) ? workDays : [workDays] }
-          : {}),
-        ...(picture !== undefined ? { picture } : {}),
-      },
-    });
+    // Availability / schedule only after verification
+    if (availableHours !== undefined || workDays !== undefined) {
+      const blocked = assertDoctorVerified(req.doctor);
+      if (blocked) return res.status(403).json(blocked);
+    }
+
+    const updateData = {
+      ...(bio !== undefined ? { bio } : {}),
+      ...(fee !== undefined ? { fee: Number(fee) } : {}),
+      ...(specialty !== undefined
+        ? { specialty: Array.isArray(specialty) ? specialty : [specialty] }
+        : {}),
+      ...(availableHours !== undefined ? { availableHours } : {}),
+      ...(workDays !== undefined
+        ? { workDays: Array.isArray(workDays) ? workDays : [workDays] }
+        : {}),
+      ...(picture !== undefined ? { picture } : {}),
+    };
+
+    let doctor;
+    try {
+      doctor = await prisma.doctor.update({
+        where: { id: req.doctor.id },
+        data: updateData,
+      });
+    } catch (e) {
+      // Returning all columns may fail if schema is ahead of DB — re-fetch base fields
+      await prisma.doctor.update({
+        where: { id: req.doctor.id },
+        data: updateData,
+      });
+      doctor = { ...req.doctor, ...updateData };
+    }
 
     res.json(doctor);
   } catch (err) {
@@ -48,12 +76,38 @@ export const setOnlineStatus = async (req, res) => {
       return res.status(400).json({ error: 'isOnline must be true or false' });
     }
 
-    const doctor = await prisma.doctor.update({
-      where: { id: req.doctor.id },
-      data: { isOnline },
-    });
+    if (isOnline === true) {
+      const blocked = assertDoctorVerified(req.doctor);
+      if (blocked) return res.status(403).json(blocked);
+    }
 
-    res.json(doctor);
+    try {
+      const doctor = await prisma.doctor.update({
+        where: { id: req.doctor.id },
+        data: { isOnline },
+        select: {
+          id: true,
+          name: true,
+          isOnline: true,
+          userId: true,
+          fee: true,
+          specialty: true,
+          bio: true,
+          picture: true,
+          availableHours: true,
+          workDays: true,
+          rating: true,
+        },
+      });
+      res.json({ ...doctor, verificationStatus: req.doctor.verificationStatus || 'UNVERIFIED' });
+    } catch (e) {
+      // Fallback without select issues
+      await prisma.doctor.update({
+        where: { id: req.doctor.id },
+        data: { isOnline },
+      });
+      res.json({ ...req.doctor, isOnline });
+    }
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to update online status' });
