@@ -1,0 +1,5 @@
+Add to package.json dependencies:
+  "nodemailer": "^6.9.16"
+
+Then:
+  npm install nodemailer

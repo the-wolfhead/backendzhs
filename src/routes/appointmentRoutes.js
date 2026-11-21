@@ -7,6 +7,7 @@ import { createAppointment } from '../appointments/create.js';
 import { internalAuthMiddleware } from '../middleware/internalAuth.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 import { buildVideoCallUrl } from '../utils/videoCall.js';
+import { creditDoctorEarningOnCompletion } from '../utils/creditDoctorEarning.js';
 import { findAppointmentsResilient, normalizeAppointment } from '../utils/appointmentQuery.js';
 
 // Protected Internal Route (used by paymentgatewaybackend)
@@ -161,12 +162,62 @@ router.patch('/:id/call-end', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Invalid appointment ID' });
     }
 
-    const appointment = await prisma.appointment.update({
+    const existing = await prisma.appointment.findUnique({
       where: { id },
-      data: { callEndedAt: new Date(), status: 'completed' },
+      include: {
+        Doctor: { include: { User: true } },
+      },
     });
 
-    res.json(appointment);
+    if (!existing) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    const prevMeta =
+      existing.metadata && typeof existing.metadata === 'object' ? existing.metadata : {};
+
+    const appointment = await prisma.appointment.update({
+      where: { id },
+      data: {
+        callEndedAt: new Date(),
+        status: 'completed',
+      },
+      include: {
+        Doctor: { include: { User: true } },
+      },
+    });
+
+    // Credit doctor wallet on the payment gateway (idempotent)
+    let earning = null;
+    try {
+      earning = await creditDoctorEarningOnCompletion({
+        ...appointment,
+        metadata: prevMeta,
+      });
+
+      if (earning?.success || earning?.data?.alreadyCredited || earning?.skipped === false) {
+        const creditedMeta = {
+          ...prevMeta,
+          doctorEarningCredited: true,
+          doctorEarningAt: new Date().toISOString(),
+          doctorEarning: earning?.data || earning,
+        };
+        try {
+          await prisma.appointment.update({
+            where: { id },
+            data: { metadata: creditedMeta },
+          });
+          appointment.metadata = creditedMeta;
+        } catch (metaErr) {
+          console.warn('[call-end] could not persist earning metadata', metaErr.message);
+        }
+      }
+    } catch (earnErr) {
+      console.error('[call-end] doctor earning credit failed', earnErr.message);
+      earning = { success: false, error: earnErr.message };
+    }
+
+    res.json({ ...appointment, doctorEarning: earning });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Failed to mark call as ended' });

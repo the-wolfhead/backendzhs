@@ -254,6 +254,136 @@ export const updateUserRole = async (req, res) => {
   }
 };
 
+/**
+ * Hard-delete a user (patient or other account).
+ * Cleans related rows that would block FK deletes.
+ * SUPER_ADMIN only. Cannot delete self or another SUPER_ADMIN.
+ */
+export const deleteUser = async (req, res) => {
+  try {
+    const id = req.params.id;
+    if (!id) return res.status(400).json({ error: 'User id is required' });
+
+    if (id === req.user?.id) {
+      return res.status(400).json({ error: "You can't delete your own account" });
+    }
+
+    const target = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        Doctor: { select: { id: true } },
+      },
+    });
+
+    if (!target) return res.status(404).json({ error: 'User not found' });
+
+    if (String(target.role).toUpperCase() === 'SUPER_ADMIN') {
+      return res.status(403).json({
+        error: 'SUPER_ADMIN accounts cannot be deleted from the console',
+      });
+    }
+
+    const doctorId = target.Doctor?.id || null;
+
+    await prisma.$transaction(async (tx) => {
+      // Favorites
+      try {
+        await tx.favoriteDoctor.deleteMany({ where: { userId: id } });
+      } catch (_) {}
+
+      // Patient appointments
+      try {
+        await tx.appointment.deleteMany({ where: { userId: id } });
+      } catch (_) {}
+
+      // Doctor profile + related
+      if (doctorId) {
+        try {
+          await tx.favoriteDoctor.deleteMany({ where: { doctorId } });
+        } catch (_) {}
+        try {
+          await tx.appointment.deleteMany({ where: { doctorId } });
+        } catch (_) {}
+        try {
+          await tx.doctorCredential.deleteMany({ where: { doctorId } });
+        } catch (_) {}
+        try {
+          await tx.doctor.delete({ where: { id: doctorId } });
+        } catch (e) {
+          console.warn('[deleteUser] doctor delete', e.message);
+        }
+      }
+
+      // Unlink facility operator profiles (keep facility row, clear staff user)
+      for (const model of ['hospital', 'lab', 'pharmacy']) {
+        try {
+          if (tx[model]) {
+            await tx[model].updateMany({
+              where: { userId: id },
+              data: { userId: null },
+            });
+          }
+        } catch (_) {}
+      }
+
+      // Wallet / accounts (best-effort)
+      try {
+        const wallet = await tx.wallet.findUnique({ where: { userId: id } });
+        if (wallet) {
+          try {
+            await tx.account.updateMany({
+              where: { walletId: wallet.id },
+              data: { walletId: null },
+            });
+          } catch (_) {}
+          await tx.wallet.delete({ where: { id: wallet.id } });
+        }
+      } catch (_) {}
+      try {
+        await tx.account.updateMany({ where: { userId: id }, data: { userId: null } });
+      } catch (_) {}
+
+      // Ledger transactions on this user (ZHS DB copy if present)
+      try {
+        await tx.transaction.deleteMany({ where: { userId: id } });
+      } catch (_) {}
+
+      // Dependents cascade via schema; explicit for safety
+      try {
+        await tx.dependent.deleteMany({ where: { userId: id } });
+      } catch (_) {}
+
+      // Escrows — cancel relation by delete if possible
+      try {
+        await tx.escrow.deleteMany({
+          where: { OR: [{ buyerId: id }, { sellerId: id }] },
+        });
+      } catch (_) {}
+
+      await tx.user.delete({ where: { id } });
+    });
+
+    res.json({
+      message: 'User deleted',
+      id,
+      email: target.email,
+      name: target.name,
+      role: target.role,
+    });
+  } catch (err) {
+    console.error('[deleteUser]', err);
+    res.status(500).json({
+      error: 'Failed to delete user',
+      detail: err.message,
+    });
+  }
+};
+
+
 /* ================================
    📅 Appointments
 ================================== */

@@ -18,6 +18,7 @@ import doctorPortalRoutes from './routes/doctorPortal.routes.js';
 import dependentRoutes from './routes/dependentRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import {errorHandler} from './middleware/error.middleware.js';
+import { verifySmtpConnection } from './utils/email.js';
 
 
 dotenv.config();
@@ -49,4 +50,7 @@ app.get('/', (req, res) => res.send('Backend running 🚀'));
 
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`✅ Server running on port ${PORT}`));
+app.listen(PORT, () => {
+  console.log(`✅ Server running on port ${PORT}`);
+  verifySmtpConnection().catch(() => {});
+});

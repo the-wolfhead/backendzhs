@@ -45,6 +45,7 @@ export const PERMISSIONS = {
   // Users
   'admin.users.read': [ROLES.SUPER_ADMIN, ROLES.TECH_SUPPORT, ROLES.CUSTOMER_CARE, ROLES.AUDITOR],
   'admin.users.role.write': [ROLES.SUPER_ADMIN],
+  'admin.users.delete': [ROLES.SUPER_ADMIN],
   'admin.facility_staff.create': [ROLES.SUPER_ADMIN],
 
   // Appointments

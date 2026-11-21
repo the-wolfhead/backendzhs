@@ -7,6 +7,7 @@ import {
   listUsers,
   getUserDetail,
   updateUserRole,
+  deleteUser,
   listAppointments,
   updateAppointment,
   deleteAppointment,
@@ -62,6 +63,7 @@ router.post(
 router.get('/users', requirePermission('admin.users.read'), listUsers);
 router.get('/users/:id', requirePermission('admin.users.read'), getUserDetail);
 router.patch('/users/:id/role', requirePermission('admin.users.role.write'), updateUserRole);
+router.delete('/users/:id', requirePermission('admin.users.delete'), deleteUser);
 router.post('/facility-staff', requirePermission('admin.facility_staff.create'), createFacilityStaff);
 
 // ── Appointments ───────────────────────────────────────────────────────────

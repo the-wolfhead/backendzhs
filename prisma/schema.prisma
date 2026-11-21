@@ -173,6 +173,11 @@ model User {
   smoker         Boolean?         @default(false)
   balance        Float?           @default(0)
   role           String           @default("USER")
+  emailVerified       Boolean   @default(false)
+  emailVerifyToken    String?
+  emailVerifyExpires  DateTime?
+  passwordResetToken   String?
+  passwordResetExpires DateTime?
   Appointment      Appointment[]
   Doctor           Doctor?
   FavoriteDoctor   FavoriteDoctor[]

@@ -12,6 +12,10 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import prisma from '../prismaClient.js';
 import { hashPassword } from '../utils/hash.js';
+import {
+  createEmailVerifyToken,
+  sendVerificationEmail,
+} from '../utils/email.js';
 
 const router = express.Router();
 
@@ -44,9 +48,34 @@ function parseSpecialty(value) {
 }
 
 function safeUser(user) {
-  const { password, ...rest } = user;
+  if (!user) return null;
+  const { password, emailVerifyToken, emailVerifyExpires, ...rest } = user;
   return rest;
 }
+
+async function attachAndSendVerification(user) {
+  const { token, hash, expires } = createEmailVerifyToken();
+  try {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: false,
+        emailVerifyToken: hash,
+        emailVerifyExpires: expires,
+      },
+    });
+  } catch (e) {
+    console.warn('Could not store email verify token:', e.message);
+    return { emailVerificationRequired: false };
+  }
+  try {
+    await sendVerificationEmail({ email: user.email, name: user.name, token });
+  } catch (err) {
+    console.error('Provider verification email failed:', err.message);
+  }
+  return { emailVerificationRequired: true };
+}
+
 
 /* ---------------------------------------------
    🩺 DOCTOR SIGNUP
@@ -100,12 +129,15 @@ router.post('/doctor', async (req, res) => {
       return { user, doctor };
     });
 
-    const token = generateToken(result.user);
+    const verifyMeta = await attachAndSendVerification(result.user);
     res.status(201).json({
-      user: safeUser(result.user),
-      token,
+      user: safeUser({ ...result.user, emailVerified: false }),
       profile: result.doctor,
-      message: 'Doctor account created. You can sign in on the doctor app or portal.',
+      emailVerificationRequired: verifyMeta.emailVerificationRequired !== false,
+      message:
+        verifyMeta.emailVerificationRequired === false
+          ? 'Doctor account created. You can sign in on the doctor app or portal.'
+          : 'Doctor account created. Please verify your email before signing in.',
     });
   } catch (err) {
     console.error('Doctor signup error:', err);
@@ -187,12 +219,15 @@ router.post('/hospital', async (req, res) => {
       return { user, hospital };
     });
 
-    const token = generateToken(result.user);
+    const verifyMeta = await attachAndSendVerification(result.user);
     res.status(201).json({
-      user: safeUser(result.user),
-      token,
+      user: safeUser({ ...result.user, emailVerified: false }),
       profile: result.hospital,
-      message: 'Hospital account created. Sign in on the desktop Hospital Portal.',
+      emailVerificationRequired: verifyMeta.emailVerificationRequired !== false,
+      message:
+        verifyMeta.emailVerificationRequired === false
+          ? 'Hospital account created. Sign in on the desktop Hospital Portal.'
+          : 'Hospital account created. Please verify your email before signing in.',
     });
   } catch (err) {
     console.error('Hospital signup error:', err);
@@ -274,12 +309,15 @@ router.post('/lab', async (req, res) => {
       return { user, lab };
     });
 
-    const token = generateToken(result.user);
+    const verifyMeta = await attachAndSendVerification(result.user);
     res.status(201).json({
-      user: safeUser(result.user),
-      token,
+      user: safeUser({ ...result.user, emailVerified: false }),
       profile: result.lab,
-      message: 'Lab account created. Sign in on the desktop Lab Portal.',
+      emailVerificationRequired: verifyMeta.emailVerificationRequired !== false,
+      message:
+        verifyMeta.emailVerificationRequired === false
+          ? 'Lab account created. Sign in on the desktop Lab Portal.'
+          : 'Lab account created. Please verify your email before signing in.',
     });
   } catch (err) {
     console.error('Lab signup error:', err);
@@ -354,12 +392,15 @@ router.post('/pharmacy', async (req, res) => {
       return { user, pharmacy };
     });
 
-    const token = generateToken(result.user);
+    const verifyMeta = await attachAndSendVerification(result.user);
     res.status(201).json({
-      user: safeUser(result.user),
-      token,
+      user: safeUser({ ...result.user, emailVerified: false }),
       profile: result.pharmacy,
-      message: 'Pharmacy account created.',
+      emailVerificationRequired: verifyMeta.emailVerificationRequired !== false,
+      message:
+        verifyMeta.emailVerificationRequired === false
+          ? 'Pharmacy account created.'
+          : 'Pharmacy account created. Please verify your email before signing in.',
     });
   } catch (err) {
     console.error('Pharmacy signup error:', err);
