@@ -22,7 +22,11 @@ export const getMyProfile = async (req, res) => {
 
 export const updateMyProfile = async (req, res) => {
   try {
-    const { bio, fee, specialty, availableHours, workDays, picture } = req.body;
+    const { name, bio, fee, specialty, availableHours, workDays, picture } = req.body;
+
+    if (name !== undefined && !String(name).trim()) {
+      return res.status(400).json({ error: 'Name cannot be empty' });
+    }
 
     // Availability / schedule only after verification
     if (availableHours !== undefined || workDays !== undefined) {
@@ -31,6 +35,7 @@ export const updateMyProfile = async (req, res) => {
     }
 
     const updateData = {
+      ...(name !== undefined ? { name: String(name).trim() } : {}),
       ...(bio !== undefined ? { bio } : {}),
       ...(fee !== undefined ? { fee: Number(fee) } : {}),
       ...(specialty !== undefined
@@ -56,6 +61,14 @@ export const updateMyProfile = async (req, res) => {
         data: updateData,
       });
       doctor = { ...req.doctor, ...updateData };
+    }
+
+    // Keep the account name in sync with the public doctor profile.
+    if (name !== undefined && req.doctor.userId) {
+      await prisma.user.update({
+        where: { id: req.doctor.userId },
+        data: { name: String(name).trim() },
+      });
     }
 
     res.json(doctor);

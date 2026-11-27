@@ -529,17 +529,29 @@ export const listDoctorsAdmin = async (req, res) => {
       doctors = await prisma.doctor.findMany({
         orderBy: { name: 'asc' },
         include: {
-          User: { select: { id: true, email: true, role: true, createdAt: true } },
+          User: { select: { id: true, name: true, email: true, role: true, picture: true, createdAt: true } },
+          Credentials: { orderBy: { submittedAt: 'desc' } },
         },
       });
     } catch (includeErr) {
-      // Fallback if relation field is named `user` (lowercase) in an older client
-      doctors = await prisma.doctor.findMany({
-        orderBy: { name: 'asc' },
-        include: {
-          user: { select: { id: true, email: true, role: true, createdAt: true } },
-        },
-      });
+      // Credentials may not have been migrated in older deployments. Keep
+      // the doctors page available and return the base profile in that case.
+      try {
+        doctors = await prisma.doctor.findMany({
+          orderBy: { name: 'asc' },
+          include: {
+            User: { select: { id: true, name: true, email: true, role: true, picture: true, createdAt: true } },
+          },
+        });
+      } catch (userIncludeErr) {
+        // Fallback if relation field is named `user` in an older client.
+        doctors = await prisma.doctor.findMany({
+          orderBy: { name: 'asc' },
+          include: {
+            user: { select: { id: true, name: true, email: true, role: true, picture: true, createdAt: true } },
+          },
+        });
+      }
     }
 
     const normalized = doctors.map((d) => {
@@ -547,6 +559,9 @@ export const listDoctorsAdmin = async (req, res) => {
       const { User, user: _u, ...rest } = d;
       return {
         ...rest,
+        credentials: rest.Credentials || rest.credentials || [],
+        Credentials: undefined,
+        userProfile: linked,
         userId: rest.userId || linked?.id || null,
         hasLogin: Boolean(linked || rest.userId),
         loginEmail: linked?.email || null,
