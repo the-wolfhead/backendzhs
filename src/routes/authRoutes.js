@@ -33,7 +33,7 @@ function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
-/** Attach verification token + send email. Never throws to caller for mail failures. */
+/** Attach verification token + send email. Returns { ok, token, emailError }. */
 async function issueEmailVerification(user) {
   const { token, hash, expires } = createEmailVerifyToken();
   await prisma.user.update({
@@ -50,10 +50,11 @@ async function issueEmailVerification(user) {
       name: user.name,
       token,
     });
+    return { ok: true, token, emailError: null };
   } catch (err) {
     console.error('Failed to send verification email:', err.message);
+    return { ok: false, token, emailError: err.message || String(err) };
   }
-  return true;
 }
 
 function emailVerificationEnforced() {
@@ -146,10 +147,14 @@ router.post('/signup', async (req, res) => {
       throw createErr;
     }
 
+    let emailSent = false;
+    let emailError = null;
     try {
       await sendVerificationEmail({ email: user.email, name: user.name, token });
+      emailSent = true;
     } catch (err) {
-      console.error('Verification email failed:', err.message);
+      emailError = err.message || String(err);
+      console.error('[signup] Verification email failed:', emailError);
     }
 
     // Do not return a session token until verified
@@ -157,11 +162,17 @@ router.post('/signup', async (req, res) => {
       user: safeUser(user),
       emailVerificationRequired: true,
       pendingVerification: true,
-      message:
-        'Account created. Please check your email and verify before signing in. You can also paste the verification token from the email in the app.',
+      emailSent,
+      message: emailSent
+        ? 'Account created. Check your inbox for a verification link (and spam folder). You can also paste the token from the email in the app.'
+        : 'Account created, but we could not send the verification email. Use Resend on the next screen, or contact support if it keeps failing.',
     };
-    // Optional: return raw token for app/dev testing (never enable in public production long-term)
-    if (
+    if (!emailSent) {
+      body.emailError = emailError;
+      body.code = 'EMAIL_SEND_FAILED';
+      // Always expose token when mail failed so the user is not locked out during setup
+      body.devVerificationToken = token;
+    } else if (
       process.env.EMAIL_DEV_RETURN_TOKEN === 'true' ||
       process.env.EMAIL_DEV_RETURN_TOKEN === '1'
     ) {
@@ -210,8 +221,10 @@ async function handleVerifyEmail(req, res, rawToken) {
 
     if (!user) {
       return res.status(400).json({
-        error: 'Invalid or expired verification link',
+        error: 'Invalid or expired verification link. Request a new one from the app.',
         code: 'INVALID_TOKEN',
+        detail:
+          'No matching emailVerifyToken was found, or the 24-hour window expired. Use Resend verification.',
       });
     }
 
@@ -244,7 +257,11 @@ async function handleVerifyEmail(req, res, rawToken) {
     });
   } catch (err) {
     console.error('Verify email error:', err);
-    res.status(500).json({ error: 'Verification failed', detail: err.message });
+    res.status(500).json({
+      error: 'Verification failed',
+      detail: err.message,
+      code: 'VERIFY_FAILED',
+    });
   }
 }
 
@@ -268,13 +285,33 @@ router.post('/resend-verification', async (req, res) => {
       return res.json({ message: 'Email is already verified. You can sign in.' });
     }
 
-    await issueEmailVerification(user);
+    const result = await issueEmailVerification(user);
+    if (!result.ok) {
+      const body = {
+        error: 'Could not send verification email. Check SMTP settings on the server.',
+        code: 'EMAIL_SEND_FAILED',
+        detail: result.emailError,
+        message: 'Verification email failed to send. Try again later or contact support.',
+      };
+      if (
+        process.env.EMAIL_DEV_RETURN_TOKEN === 'true' ||
+        process.env.EMAIL_DEV_RETURN_TOKEN === '1'
+      ) {
+        body.devVerificationToken = result.token;
+      }
+      return res.status(502).json(body);
+    }
     res.json({
       message: 'If an account exists for that email, a verification link has been sent.',
+      emailSent: true,
     });
   } catch (err) {
     console.error('Resend verification error:', err);
-    res.status(500).json({ error: 'Could not resend verification email' });
+    res.status(500).json({
+      error: 'Could not resend verification email',
+      detail: err.message,
+      code: 'RESEND_FAILED',
+    });
   }
 });
 
