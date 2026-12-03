@@ -5,6 +5,7 @@ import session from 'cookie-session';
 import passport from './config/passport.js';
 import authRoutes from './routes/authRoutes.js';
 import providerSignupRoutes from './routes/providerSignup.routes.js';
+import patientRecordRoutes from './routes/patientRecord.routes.js';
 
 dotenv.config();
 
@@ -32,6 +33,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/auth/signup', providerSignupRoutes);
 app.use('/auth/signup', providerSignupRoutes);
 app.use('/auth', authRoutes);
+app.use('/patient-records', patientRecordRoutes);
 
 app.get('/', (req, res) => res.send('Backend running 🚀'));
 

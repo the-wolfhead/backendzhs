@@ -3,8 +3,11 @@ import express from 'express';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 import { upload } from '../middleware/upload.middleware.js';
 import cloudinary from '../config/cloudinary.js';
+import prisma from '../prismaClient.js';
+import multer from 'multer';
 
 const router = express.Router();
+const resultUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 }, fileFilter: (_req, file, cb) => cb(null, ['application/pdf', 'image/jpeg', 'image/png'].includes(file.mimetype)) });
 
 // Folders are an allowlist, not a free-form client-supplied path — prevents
 // someone from passing an arbitrary/malicious folder string.
@@ -64,6 +67,27 @@ router.post('/image', authenticateToken, upload.single('image'), async (req, res
   } catch (err) {
     console.error('Upload error:', err);
     res.status(500).json({ error: 'Failed to upload image' });
+  }
+});
+
+
+router.post('/lab-results', authenticateToken, resultUpload.single('file'), async (req, res) => {
+  try {
+    if (req.user.role !== 'LAB') return res.status(403).json({ error: 'Laboratory accounts only' });
+    if (!req.file) return res.status(400).json({ error: 'Choose a PDF, JPG, or PNG result file (15MB max)' });
+    if (!process.env.CLOUDINARY_CLOUD_NAME) return res.status(500).json({ error: 'File storage is not configured' });
+    const appointmentId = Number(req.body.appointmentId);
+    const lab = await prisma.lab.findUnique({ where: { staffUserId: req.user.id } });
+    const appointment = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+    if (!lab || !appointment || appointment.labId !== lab.id) return res.status(404).json({ error: 'Lab appointment not found' });
+    const uploaded = await new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream({ folder: 'zhs/lab-results', resource_type: 'auto', use_filename: true, unique_filename: true }, (error, result) => error ? reject(error) : resolve(result));
+      stream.end(req.file.buffer);
+    });
+    return res.json({ url: uploaded.secure_url, publicId: uploaded.public_id, fileName: req.file.originalname });
+  } catch (err) {
+    console.error('Lab result upload failed:', err);
+    return res.status(500).json({ error: 'Failed to upload lab result' });
   }
 });
 

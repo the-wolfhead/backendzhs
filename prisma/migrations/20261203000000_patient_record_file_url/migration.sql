@@ -1,0 +1,1 @@
+ALTER TABLE "PatientRecordEntry" ADD COLUMN IF NOT EXISTS "fileUrl" TEXT;

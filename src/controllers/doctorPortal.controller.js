@@ -287,6 +287,15 @@ export const updateFacilityAppointment = async (req, res) => {
 
     const denied = assertFacilityTypeAllowed(req.user.role, t);
     if (denied) return res.status(403).json({ error: denied });
+    if (req.user.role === 'LAB') {
+      const linked = await prisma.lab.findUnique({ where: { staffUserId: req.user.id }, select: { id: true } });
+      if (!linked || linked.id !== existing.labId) return res.status(403).json({ error: 'This booking belongs to another laboratory' });
+    } else if (req.user.role === 'HOSPITAL') {
+      const linked = await prisma.hospital.findUnique({ where: { staffUserId: req.user.id }, select: { id: true } });
+      if (!linked || linked.id !== existing.hospitalId) return res.status(403).json({ error: 'This booking belongs to another hospital' });
+    } else {
+      return res.status(403).json({ error: 'Only the booked facility can update facility results' });
+    }
 
     const data = {};
     if (status) {
@@ -305,6 +314,21 @@ export const updateFacilityAppointment = async (req, res) => {
     }
 
     const appointment = await prisma.appointment.update({ where: { id }, data });
+    if (t === 'LAB' && (data.resultUrl || data.resultNotes)) {
+      const lab = await prisma.lab.findUnique({ where: { id: existing.labId } });
+      const details = [data.resultNotes || existing.resultNotes, data.resultUrl || existing.resultUrl ? `Result file: ${data.resultUrl || existing.resultUrl}` : null].filter(Boolean).join('\n\n');
+      await prisma.patientRecordEntry.create({ data: {
+        patientId: existing.userId,
+        providerUserId: req.user.id,
+        providerName: lab?.name || 'Laboratory',
+        providerType: 'LAB',
+        appointmentId: existing.id,
+        fileUrl: data.resultUrl || existing.resultUrl || null,
+        category: 'Lab result',
+        title: `Results${existing.service ? ` — ${existing.service}` : ''}`,
+        content: details || 'Laboratory results uploaded.',
+      } });
+    }
     res.json(appointment);
   } catch (err) {
     console.error(err);

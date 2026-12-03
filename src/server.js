@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import authRoutes from './routes/authRoutes.js';
 import providerSignupRoutes from './routes/providerSignup.routes.js';
+import patientRecordRoutes from './routes/patientRecord.routes.js';
 import userRoutes from './routes/userRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js'
@@ -30,6 +31,7 @@ app.use(express.json());
 app.use('/auth', authRoutes);
 app.use('/auth/signup', providerSignupRoutes);
 app.use('/user', userRoutes);
+app.use('/patient-records', patientRecordRoutes);
 app.use('/doctors', doctorRoutes);
 app.use('/hospitals', hospitalRoutes)
 app.use('/labs', labRoutes)

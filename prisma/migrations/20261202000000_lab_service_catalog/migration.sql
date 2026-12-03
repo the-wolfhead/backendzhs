@@ -1,0 +1,1 @@
+ALTER TABLE "Lab" ADD COLUMN IF NOT EXISTS "serviceCatalog" JSONB;

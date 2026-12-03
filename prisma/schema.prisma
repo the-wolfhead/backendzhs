@@ -114,6 +114,7 @@ model Lab {
   id             Int           @id @default(autoincrement())
   name           String
   services       String
+  serviceCatalog Json?
   address        String
   phone          String?
   email          String?
@@ -157,6 +158,7 @@ model Transaction {
 
 model User {
   id             String           @id @default(uuid())
+  phone          String?
   googleId       String?          @unique
   email          String           @unique
   name           String
@@ -190,6 +192,7 @@ model User {
   StaffLab         Lab?             @relation("LabStaff")
   StaffPharmacy    Pharmacy?        @relation("PharmacyStaff")
   dependents     Dependent[]
+  PatientRecords PatientRecordEntry[]
 }
 
 model Dependent {
@@ -307,4 +310,22 @@ enum EscrowStatus {
   RELEASED
   CANCELLED
   REFUNDED
+}
+
+model PatientRecordEntry {
+  id             String   @id @default(cuid())
+  patientId      String
+  providerUserId String
+  providerName   String
+  providerType   String
+  appointmentId  Int?
+  fileUrl        String?
+  category       String   @default("General")
+  title          String
+  content        String   @db.Text
+  createdAt      DateTime @default(now())
+  Patient        User     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, createdAt])
+  @@index([providerUserId])
 }
