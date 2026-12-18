@@ -7,7 +7,8 @@
  *   SMTP_USER
  *   SMTP_PASS
  *   EMAIL_FROM         e.g. "ZHS <noreply@yourdomain.com>"
- *   APP_PUBLIC_URL     base URL for verify / reset links
+ *   API_PUBLIC_URL     public backend origin for verification links
+ *   APP_PUBLIC_URL     client base URL for reset links
  *
  * Optional:
  *   SMTP_SECURE=true   force TLS (port 465)
@@ -102,7 +103,13 @@ function appBaseUrl() {
 }
 
 function verificationLink(rawToken) {
-  return `${appBaseUrl()}/verify-email?token=${encodeURIComponent(rawToken)}`;
+  const apiBase = (
+    process.env.API_PUBLIC_URL ||
+    process.env.BACKEND_PUBLIC_URL ||
+    process.env.ZHS_API_URL ||
+    'https://zhs-backend-1.onrender.com'
+  ).replace(/\/$/, '');
+  return `${apiBase}/auth/verify-email?token=${encodeURIComponent(rawToken)}`;
 }
 
 /** Optional mobile deep link (Expo scheme or universal link). */
