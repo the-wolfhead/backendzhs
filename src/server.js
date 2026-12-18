@@ -28,6 +28,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+app.use('/api/auth/signup', providerSignupRoutes);
 app.use('/auth', authRoutes);
 app.use('/auth/signup', providerSignupRoutes);
 app.use('/user', userRoutes);

@@ -25,7 +25,10 @@ export const authenticateToken = async (req, res, next) => {
     req.user = user; // attach user info to request
     next(); // continue to route
   } catch (err) {
-    console.error('Token verification error:', err);
-    return res.status(403).json({ error: 'Invalid or expired token' });
+    if (err?.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Your session has expired. Please sign in again.', code: 'TOKEN_EXPIRED' });
+    }
+    if (err?.name !== 'JsonWebTokenError' && err?.name !== 'NotBeforeError') console.error('Token verification failed:', err);
+    return res.status(401).json({ error: 'Invalid token. Please sign in again.', code: 'TOKEN_INVALID' });
   }
 };
