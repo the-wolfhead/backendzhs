@@ -229,12 +229,24 @@ async function handleVerifyEmail(req, res, rawToken) {
 
     // Browser-friendly page when opened from email link (GET)
     if (req.method === 'GET' && (req.headers.accept || '').includes('text/html')) {
-      return res.status(200).send(`<!DOCTYPE html>
-<html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/>
-<title>Email verified</title></head>
-<body style="font-family:Arial,sans-serif;text-align:center;padding:48px;color:#161D2E">
-  <h2 style="color:#0D9488">Email verified</h2>
-  <p>Your ZHS account is confirmed. You can return to the app and sign in.</p>
+                        return res.status(200).send(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#0d9488"/><title>Email verified | ZHS</title></head>
+<body style="margin:0;background:#f1f5f9;color:#172033;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;min-height:100vh;">
+  <div style="height:8px;background:linear-gradient(90deg,#0d9488,#14b8a6,#38bdf8);"></div>
+  <main style="box-sizing:border-box;min-height:calc(100vh - 8px);padding:48px 20px;display:flex;align-items:center;justify-content:center;">
+    <section style="box-sizing:border-box;width:100%;max-width:480px;background:#fff;border:1px solid #e2e8f0;border-radius:24px;padding:40px 34px;text-align:center;box-shadow:0 24px 60px rgba(15,23,42,.10);">
+      <img src="https://zhs-doctor-portal.onrender.com/zhs-logo.png" alt="Zose Health Services" width="76" height="76" style="display:block;object-fit:contain;margin:0 auto 24px;border-radius:18px;background:#fff;"/>
+      <div aria-hidden="true" style="width:64px;height:64px;margin:0 auto 20px;border-radius:50%;background:#ecfdf5;color:#059669;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700;line-height:1;">&#10003;</div>
+      <p style="margin:0 0 10px;color:#0d9488;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;">Account confirmation</p>
+      <h1 style="margin:0;color:#0f172a;font-size:30px;line-height:1.2;letter-spacing:-.03em;">Email verified</h1>
+      <p style="margin:16px 0 0;color:#475569;font-size:16px;line-height:1.65;">Your email address is confirmed and your ZHS account is ready.</p>
+      <div style="margin:28px 0 0;padding:16px;border-radius:14px;background:#f8fafc;border:1px solid #e2e8f0;color:#64748b;font-size:14px;line-height:1.6;">
+        Return to the ZHS app or provider portal and sign in to continue.
+      </div>
+      <p style="margin:28px 0 0;color:#94a3b8;font-size:12px;">You can safely close this page.</p>
+    </section>
+  </main>
 </body></html>`);
     }
 
